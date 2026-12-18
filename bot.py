@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent
 
 (ROOT / "logs").mkdir(parents=True, exist_ok=True)
 
-load_dotenv(ROOT / ".env")
+load_dotenv(ROOT / ".env", override=True)
 
 TOKEN = os.getenv("DISCORD_BOT_TOKEN")
 
