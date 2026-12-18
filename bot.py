@@ -164,12 +164,27 @@ WINTER_TIMES = {
     "night": "20:00"
 }
 
-# Default custom schedule
+# Default custom schedule (legacy manual mode)
 DEFAULT_CUSTOM_TIMES = {
     "morning": "08:00",
     "day": "12:00",
     "evening": "17:00",
     "night": "22:00"
+}
+
+# Separate seasonal schedules; values are saved in state.json.
+DEFAULT_SUMMER_TIMES = {
+    "morning": "06:00",
+    "day": "12:00",
+    "evening": "16:00",
+    "night": "20:00"
+}
+
+DEFAULT_WINTER_TIMES = {
+    "morning": "08:00",
+    "day": "12:00",
+    "evening": "16:30",
+    "night": "20:00"
 }
 
 
@@ -212,14 +227,52 @@ def get_period_from_schedule(now, schedule):
     return result
 
 
-def get_icon_period(now):
-    schedule = (
-        SUMMER_TIMES
-        if is_summer_time(now)
-        else WINTER_TIMES
-    )
+def get_icon_period(now, state=None):
+    """Вибирає сезонний розклад в автоматичному або ручному режимі."""
+    state = state or {}
+    season_mode = state.get("season_mode", "auto")
+
+    if season_mode == "summer":
+        schedule = state.get("summer_times", DEFAULT_SUMMER_TIMES)
+    elif season_mode == "winter":
+        schedule = state.get("winter_times", DEFAULT_WINTER_TIMES)
+    elif is_summer_time(now):
+        schedule = state.get("summer_times", DEFAULT_SUMMER_TIMES)
+    else:
+        schedule = state.get("winter_times", DEFAULT_WINTER_TIMES)
 
     return get_period_from_schedule(now, schedule)
+
+
+def validate_schedule(values):
+    """Перевіряє чотири значення часу у форматі HH:MM."""
+    required = ("morning", "day", "evening", "night")
+    parsed = {}
+
+    for period in required:
+        value = values.get(period)
+        if not isinstance(value, str) or not re.fullmatch(r"\d{2}:\d{2}", value, re.ASCII):
+            raise ValueError("Час має бути у форматі HH:MM.")
+
+        hour, minute = map(int, value.split(":"))
+        if not (0 <= hour <= 23 and 0 <= minute <= 59):
+            raise ValueError("Година має бути від 00 до 23, хвилини — від 00 до 59.")
+
+        parsed[period] = hour * 60 + minute
+
+    if len(set(parsed.values())) != 4:
+        raise ValueError("Час кожного періоду має бути різним.")
+
+    return {period: values[period] for period in required}
+
+
+def current_season(now, state=None):
+    """Повертає сезон, який зараз використовується."""
+    state = state or {}
+    mode = state.get("season_mode", "auto")
+    if mode in ("summer", "winter"):
+        return mode
+    return "summer" if is_summer_time(now) else "winter"
 
 
 def get_icon_path(now, period):
@@ -309,13 +362,14 @@ async def update_auto_icon(force=False):
         state = await read_state()
         now = datetime.now(TZ)
 
-        if state.get("timezone_mode", "on") == "on":
-            period = get_icon_period(now)
-        else:
+        if state.get("timezone_mode", "on") == "off":
+            # Сумісність зі старим універсальним власним розкладом.
             period = get_period_from_schedule(
                 now,
                 state.get("custom_times", DEFAULT_CUSTOM_TIMES)
             )
+        else:
+            period = get_icon_period(now, state)
 
         current_key = f"{now.year}-{now.month:02d}-{period}"
 
@@ -477,24 +531,39 @@ class HlibBot(commands.Bot):
         )
 
     async def setup_hook(self):
+        log.info("[START 1/5] setup_hook запущено")
 
-        guild = discord.Object(id=GUILD_ID)
+        try:
+            log.info("[START 2/5] Перевіряю та оновлюю state.json")
+            await initialize_persistent_state()
+            log.info("[START 2/5] state.json готовий")
 
-        self.tree.copy_global_to(guild=guild)
+            guild = discord.Object(id=GUILD_ID)
+            self.tree.copy_global_to(guild=guild)
+            log.info("[START 3/5] Починаю синхронізацію команд із сервером %s", GUILD_ID)
 
-        synced = await self.tree.sync(guild=guild)
+            try:
+                synced = await asyncio.wait_for(
+                    self.tree.sync(guild=guild),
+                    timeout=90
+                )
+            except asyncio.TimeoutError:
+                log.error("[ERROR] Discord не відповів на синхронізацію команд за 90 секунд")
+                raise
 
-        log.info(
-            "Synced %s commands to guild %s",
-            len(synced),
-            GUILD_ID
-        )
+            log.info("[START 4/5] Синхронізовано команд: %s", len(synced))
 
-        self.anniversary_loop.start()
-        self.icon_loop.start()
+            self.anniversary_loop.start()
+            self.icon_loop.start()
+            log.info("[START 5/5] Фонові цикли запущено. Очікую підключення до Discord...")
+
+        except Exception:
+            log.exception("[FATAL] Помилка під час setup_hook")
+            raise
 
     async def on_ready(self):
 
+        log.info("[READY] Бот успішно підключився до Discord")
         log.info(
             "Logged in as %s (%s)",
             self.user,
@@ -631,6 +700,20 @@ class HlibBot(commands.Bot):
 bot = HlibBot()
 
 
+async def initialize_persistent_state():
+    """Додає нові параметри, не стираючи старі збережені дані."""
+    state = await read_state()
+    defaults = {
+        "state_version": 2,
+        "season_mode": "auto",
+        "summer_times": DEFAULT_SUMMER_TIMES,
+        "winter_times": DEFAULT_WINTER_TIMES
+    }
+    missing = {key: value for key, value in defaults.items() if key not in state}
+    if missing:
+        await update_state(**missing)
+
+
 # ==================================================
 # STATUS
 # ==================================================
@@ -643,27 +726,34 @@ async def status(interaction: discord.Interaction):
 
     now = datetime.now(TZ)
     state = await read_state()
+    legacy_mode = state.get("timezone_mode", "on")
+    season_mode = state.get("season_mode", "auto")
+    active_season = current_season(now, state)
 
-    mode = state.get("timezone_mode", "on")
+    if legacy_mode == "off":
+        mode_text = "Старий власний розклад"
+    elif season_mode == "auto":
+        mode_text = "Автоматичне визначення літа/зими"
+    elif season_mode == "summer":
+        mode_text = "Ручний режим: літо"
+    else:
+        mode_text = "Ручний режим: зима"
 
-    mode_text = (
-        "Автоматичний (за часовим поясом)"
-        if mode == "on"
-        else "Власний розклад"
+    active_schedule = (
+        state.get("summer_times", DEFAULT_SUMMER_TIMES)
+        if active_season == "summer"
+        else state.get("winter_times", DEFAULT_WINTER_TIMES)
     )
-
-    summer_text = (
-        f"Літній {utc_label(now)}"
-        if is_summer_time(now)
-        else f"Зимовий {utc_label(now)}"
-    )
+    season_label = "Літо ☀️" if active_season == "summer" else "Зима ❄️"
 
     await interaction.response.send_message(
-        f"🟢 **HlibCommunity AutoIcon 2.0**\n\n"
+        f"🟢 **HlibCommunity AutoIcon 3.0**\n\n"
         f"🍞 Сервер: Хліб Community\n"
         f"🕒 {TZ.key}: {now:%d.%m.%Y %H:%M:%S}\n"
         f"🌍 Режим: **{mode_text}**\n"
-        f"☀️ Сезонний час: **{summer_text}**\n"
+        f"🌦️ Активний сезон: **{season_label}**\n"
+        f"🕰️ Розклад: ранок `{active_schedule['morning']}`, день `{active_schedule['day']}`, "
+        f"вечір `{active_schedule['evening']}`, ніч `{active_schedule['night']}`\n"
         f"🔒 Перевірка ролі: активна\n"
         f"📡 Статус: працює",
         ephemeral=True
@@ -729,9 +819,6 @@ async def anniversary(interaction: discord.Interaction):
     name="icon-test",
     description="Перевірити, яких іконок не вистачає"
 )
-@app_commands.default_permissions(manage_guild=True)
-@app_commands.checks.cooldown(1, 30.0, key=None)
-@app_commands.checks.has_permissions(manage_guild=True)
 async def icon_test(interaction: discord.Interaction):
 
     missing = find_missing_icons()
@@ -768,6 +855,155 @@ async def icon_test(interaction: discord.Interaction):
 
 
 # ==================================================
+# SEASON COMMANDS
+# ==================================================
+
+@bot.tree.command(
+    name="season",
+    description="Показати активний сезон і сезонні розклади"
+)
+async def season_command(interaction: discord.Interaction):
+
+    now = datetime.now(TZ)
+    state = await read_state()
+    mode = state.get("season_mode", "auto")
+    active = current_season(now, state)
+    mode_names = {
+        "auto": "Автоматично",
+        "summer": "Вручну: літо",
+        "winter": "Вручну: зима"
+    }
+
+    summer = state.get("summer_times", DEFAULT_SUMMER_TIMES)
+    winter = state.get("winter_times", DEFAULT_WINTER_TIMES)
+
+    def format_schedule(schedule):
+        return (
+            f"🌅 Ранок `{schedule['morning']}` | "
+            f"☀️ День `{schedule['day']}` | "
+            f"🌇 Вечір `{schedule['evening']}` | "
+            f"🌙 Ніч `{schedule['night']}`"
+        )
+
+    active_label = "Літо ☀️" if active == "summer" else "Зима ❄️"
+    await interaction.response.send_message(
+        f"🌦️ **Сезонні налаштування**\n\n"
+        f"Поточний сезон: **{active_label}**\n"
+        f"Режим: **{mode_names.get(mode, 'Автоматично')}**\n"
+        f"Часовий пояс: `{TZ.key}`\n\n"
+        f"**Літній розклад:**\n{format_schedule(summer)}\n\n"
+        f"**Зимовий розклад:**\n{format_schedule(winter)}",
+        ephemeral=True
+    )
+
+
+@bot.tree.command(
+    name="season-set",
+    description="Вибрати автоматичний режим, літо або зиму"
+)
+@app_commands.describe(mode="Який сезон використовувати")
+@app_commands.choices(mode=[
+    app_commands.Choice(name="Автоматично", value="auto"),
+    app_commands.Choice(name="Літо", value="summer"),
+    app_commands.Choice(name="Зима", value="winter")
+])
+@app_commands.default_permissions(manage_guild=True)
+@app_commands.checks.cooldown(1, 30.0, key=None)
+@app_commands.checks.has_permissions(manage_guild=True)
+async def season_set(
+    interaction: discord.Interaction,
+    mode: app_commands.Choice[str]
+):
+
+    await update_state(timezone_mode="on", season_mode=mode.value)
+    await interaction.response.send_message(
+        f"✅ Режим сезону змінено: **{mode.name}**.\n"
+        "💾 Налаштування збережено в `state.json`.",
+        ephemeral=True
+    )
+    await update_auto_icon(force=True)
+
+
+async def save_season_schedule(interaction, season, morning, day, evening, night):
+
+    values = {
+        "morning": morning,
+        "day": day,
+        "evening": evening,
+        "night": night
+    }
+
+    try:
+        schedule = validate_schedule(values)
+    except ValueError as error:
+        return await interaction.response.send_message(
+            f"❌ {error} Використовуй формат `HH:MM`, наприклад `08:30`.",
+            ephemeral=True
+        )
+
+    state_key = "summer_times" if season == "summer" else "winter_times"
+    await update_state(timezone_mode="on", **{state_key: schedule})
+
+    season_label = "літній ☀️" if season == "summer" else "зимовий ❄️"
+    await interaction.response.send_message(
+        f"✅ **{season_label.capitalize()} розклад збережено!**\n\n"
+        f"🌅 Ранок: `{morning}`\n"
+        f"☀️ День: `{day}`\n"
+        f"🌇 Вечір: `{evening}`\n"
+        f"🌙 Ніч: `{night}`\n\n"
+        "💾 Налаштування записані в `state.json`.",
+        ephemeral=True
+    )
+    await update_auto_icon(force=True)
+
+
+@bot.tree.command(
+    name="schedule-summer",
+    description="Налаштувати літній розклад іконок"
+)
+@app_commands.describe(
+    morning="Час ранку, наприклад 06:00",
+    day="Час дня, наприклад 12:00",
+    evening="Час вечора, наприклад 16:00",
+    night="Час ночі, наприклад 20:00"
+)
+@app_commands.default_permissions(manage_guild=True)
+@app_commands.checks.cooldown(1, 30.0, key=None)
+@app_commands.checks.has_permissions(manage_guild=True)
+async def schedule_summer(
+    interaction: discord.Interaction,
+    morning: str,
+    day: str,
+    evening: str,
+    night: str
+):
+    await save_season_schedule(interaction, "summer", morning, day, evening, night)
+
+
+@bot.tree.command(
+    name="schedule-winter",
+    description="Налаштувати зимовий розклад іконок"
+)
+@app_commands.describe(
+    morning="Час ранку, наприклад 08:00",
+    day="Час дня, наприклад 12:00",
+    evening="Час вечора, наприклад 16:30",
+    night="Час ночі, наприклад 20:00"
+)
+@app_commands.default_permissions(manage_guild=True)
+@app_commands.checks.cooldown(1, 30.0, key=None)
+@app_commands.checks.has_permissions(manage_guild=True)
+async def schedule_winter(
+    interaction: discord.Interaction,
+    morning: str,
+    day: str,
+    evening: str,
+    night: str
+):
+    await save_season_schedule(interaction, "winter", morning, day, evening, night)
+
+
+# ==================================================
 # TIME-ZONE ON
 # ==================================================
 
@@ -780,7 +1016,7 @@ async def icon_test(interaction: discord.Interaction):
 @app_commands.checks.has_permissions(manage_guild=True)
 async def time_zone_on(interaction: discord.Interaction):
 
-    await update_state(timezone_mode="on")
+    await update_state(timezone_mode="on", season_mode="auto")
 
     now = datetime.now(TZ)
 
@@ -794,7 +1030,7 @@ async def time_zone_on(interaction: discord.Interaction):
         f"✅ **Автоматичний часовий пояс увімкнено!**\n\n"
         f"🌍 Часовий пояс: `{TZ.key}`\n"
         f"🕒 Режим: **{mode}**\n"
-        f"🔄 Літній та зимовий час визначаються автоматично.",
+        f"🔄 Літо/зима та відповідний розклад визначаються автоматично.",
         ephemeral=True
     )
 
@@ -830,7 +1066,8 @@ async def time_zone_off(interaction: discord.Interaction):
         f"🌇 Вечір: `{times['evening']}`\n"
         f"🌙 Ніч: `{times['night']}`\n\n"
         "🔄 Іконки продовжують змінюватися автоматично.\n"
-        "Для налаштування часу використовуй `/time-zone-set`.",
+        "Для старого універсального розкладу використовуй `/time-zone-set`.\n"
+        "Для сезонних розкладів використовуй `/schedule-summer` і `/schedule-winter`.",
         ephemeral=True
     )
 
@@ -928,16 +1165,21 @@ async def time_zone_set(
 async def help_command(interaction: discord.Interaction):
 
     await interaction.response.send_message(
-        "**🍞 HlibCommunity AutoIcon 2.0**\n\n"
+        "**🍞 HlibCommunity AutoIcon 3.0**\n\n"
         "**Основні команди:**\n"
         "`/status` — стан бота\n"
         "`/birthday` — свята сьогодні\n"
         "`/anniversary` — вік сервера\n\n"
+        "**Сезони та розклади:**\n"
+        "`/season` — показати активний сезон і розклади\n"
+        "`/season-set` — автоматично / літо / зима\n"
+        "`/schedule-summer` — налаштувати літній розклад\n"
+        "`/schedule-winter` — налаштувати зимовий розклад\n\n"
         "**Керування іконками:**\n"
         "`/icon-test` — перевірити відсутні іконки\n"
-        "`/time-zone-on` — автоматичний розклад за часовим поясом\n"
-        "`/time-zone-off` — власний розклад\n"
-        "`/time-zone-set` — налаштувати години\n\n"
+        "`/time-zone-on` — автоматичне визначення сезону\n"
+        "`/time-zone-off` — старий універсальний розклад\n"
+        "`/time-zone-set` — налаштувати старий розклад\n\n"
         "`/help` — список команд\n\n"
         "🔒 Доступ мають учасники з потрібною роллю.",
         ephemeral=True
@@ -950,9 +1192,17 @@ async def help_command(interaction: discord.Interaction):
 
 if __name__ == "__main__":
 
+    log.info("[BOOT] Запуск HlibCommunity AutoIcon 3.0")
+
     if not TOKEN:
         raise SystemExit(
-            "Додай DISCORD_BOT_TOKEN у файл .env"
+            "Додай DISCORD_BOT_TOKEN у змінну DISCORD_BOT_TOKEN у налаштуваннях хостингу або у файл .env"
         )
 
-    bot.run(TOKEN, log_handler=None)
+    try:
+        bot.run(TOKEN, log_handler=None)
+    except KeyboardInterrupt:
+        log.info("[STOP] Бот зупинений вручну")
+    except Exception:
+        log.exception("[FATAL] Бот аварійно завершив роботу")
+        raise
