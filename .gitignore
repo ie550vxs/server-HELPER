@@ -1,6 +1,10 @@
 icons/
 logs/
 __pycache__/
+.venv/
+venv/
+.idea/
+.vscode/
 
 *.env
 *.env.*
