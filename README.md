@@ -13,10 +13,11 @@ Discord-бот автоматично змінює іконку сервера �
 ## Запуск на Bot-Hosting (Linux)
 1. Завантаж і розпакуй **вміст** ZIP у `/home/container`, щоб `bot.py` і `requirements.txt` лежали безпосередньо в корені.
 2. Створи файл `.env` у корені (саме `.env`, без `.example`) і встав:
-   `DISCORD_BOT_TOKEN=ТВІЙ_ТОКЕН`
-3. Startup command: `python3 -u bot.py`.
-4. Переконайся, що бот має на сервері Discord дозвіл **Manage Server**, а в каналі річниці — **View Channel**, **Send Messages**, **Read Message History**.
-5. Запусти. Хостинг встановить пакети з `requirements.txt` автоматично.
+	`DISCORD_BOT_TOKEN=ТВІЙ_ТОКЕН`
+3. Створи `config.json` скопіювавши `config.json.example` у `config.json` та заповнивши його.
+4. Startup command: `python3 -u bot.py`.
+5. Переконайся, що бот має на сервері Discord дозвіл **Manage Server**, а в каналі річниці — **View Channel**, **Send Messages**, **Read Message History**.
+6. Запусти. Хостинг встановить пакети з `requirements.txt` автоматично.
 
 ## Команди
 - `/status` — стан бота й київський час.

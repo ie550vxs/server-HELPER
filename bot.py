@@ -28,9 +28,14 @@ load_dotenv(ROOT / ".env")
 
 TOKEN = os.getenv("DISCORD_BOT_TOKEN")
 
-CONFIG = json.loads(
-    (ROOT / "config.json").read_text(encoding="utf-8")
-)
+CONFIG_PATH = ROOT / "config.json"
+
+if not CONFIG_PATH.exists():
+    raise SystemExit(
+        "Немає config.json. Скопіюй config.example.json у config.json"
+    )
+
+CONFIG = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
 
 GUILD_ID = int(CONFIG["guild_id"])
 ROLE_ID = int(CONFIG["role_id"])
