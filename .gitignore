@@ -1,4 +1,5 @@
 icons/
+logs/
 __pycache__/
 
 *.env
