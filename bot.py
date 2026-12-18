@@ -131,7 +131,6 @@ async def update_state(**changes):
 # ==================================================
 
 def has_required_role(member: discord.Member) -> bool:
-
     return any(
         role.id == ROLE_ID
         for role in member.roles
@@ -175,12 +174,10 @@ DEFAULT_CUSTOM_TIMES = {
 
 
 def is_summer_time(now):
-
     return bool(now.dst())
 
 
 def utc_label(now):
-
     minutes = int(now.utcoffset().total_seconds() // 60)
 
     sign = "+" if minutes >= 0 else "-"
@@ -190,14 +187,11 @@ def utc_label(now):
 
 
 def time_to_minutes(value):
-
     hour, minute = map(int, value.split(":"))
-
     return hour * 60 + minute
 
 
 def get_period_from_schedule(now, schedule):
-
     current_minutes = now.hour * 60 + now.minute
 
     ordered = sorted(
@@ -212,7 +206,6 @@ def get_period_from_schedule(now, schedule):
     result = ordered[-1][0]
 
     for period, minutes in ordered:
-
         if current_minutes >= minutes:
             result = period
 
@@ -220,7 +213,6 @@ def get_period_from_schedule(now, schedule):
 
 
 def get_icon_period(now):
-
     schedule = (
         SUMMER_TIMES
         if is_summer_time(now)
@@ -231,7 +223,6 @@ def get_icon_period(now):
 
 
 def get_icon_path(now, period):
-
     month_name = MONTH_NAMES[now.month - 1]
 
     return (
@@ -241,37 +232,47 @@ def get_icon_path(now, period):
 
 
 # ==================================================
+# ICON FILE TEST
+# ==================================================
+
+def find_missing_icons():
+    """Повертає список лише тих іконок, яких немає."""
+
+    missing = []
+
+    for month_number, month_name in enumerate(MONTH_NAMES, start=1):
+        for period in PERIODS:
+            filename = f"{month_number:02d}_{month_name}_{period}.png"
+
+            if not (ICON_DIR / filename).is_file():
+                missing.append(filename)
+
+    return missing
+
+
+# ==================================================
 # CHANGE SERVER ICON
 # ==================================================
 
 async def change_server_icon(period, now=None):
-    
+
     guild = bot.get_guild(GUILD_ID)
 
     if guild is None:
-
         try:
             guild = await bot.fetch_guild(GUILD_ID)
-
         except Exception:
             log.exception("Could not find guild")
             return False
 
     now = now or datetime.now(TZ)
-
     icon_path = get_icon_path(now, period)
 
     if not icon_path.exists():
-
-        log.error(
-            "Icon not found: %s",
-            icon_path
-        )
-
+        log.error("Icon not found: %s", icon_path)
         return False
 
     try:
-
         icon_data = icon_path.read_bytes()
 
         await guild.edit(icon=icon_data)
@@ -281,25 +282,15 @@ async def change_server_icon(period, now=None):
             current_icon_key=f"{now.year}-{now.month:02d}-{period}"
         )
 
-        log.info(
-            "Server icon changed: %s",
-            period
-        )
-
+        log.info("Server icon changed: %s", period)
         return True
 
     except discord.Forbidden:
-
-        log.error(
-            "Bot does not have Manage Server permission"
-        )
-
+        log.error("Bot does not have Manage Server permission")
         return False
 
     except Exception:
-
         log.exception("Could not change server icon")
-
         return False
 
 
@@ -335,7 +326,7 @@ async def update_auto_icon(force=False):
             return
 
         if not await change_server_icon(period, now):
-            _icon_retry_at = time.monotonic() + 600 # Retry in 10 min.
+            _icon_retry_at = time.monotonic() + 600  # Retry in 10 min.
 
 
 # ==================================================
@@ -343,7 +334,6 @@ async def update_auto_icon(force=False):
 # ==================================================
 
 def easter_sunday(year):
-
     a = year % 4
     b = year % 7
     c = year % 19
@@ -369,7 +359,7 @@ def holiday_for(today):
 
     if today == date(today.year, 6, 29):
         return "🍞 День народження Хліб Community"
-    
+
     if CREATOR_BIRTHDAY and (today.month, today.day) == CREATOR_BIRTHDAY:
         return "🎂 День народження засновника сервера"
 
@@ -393,7 +383,6 @@ def holiday_for(today):
 # ==================================================
 
 def years_old(today):
-
     return (
         today.year
         - SERVER_CREATED.year
@@ -405,7 +394,6 @@ def years_old(today):
 
 
 def year_word(n):
-
     if n % 10 == 1 and n % 100 != 11:
         return "рік"
 
@@ -416,7 +404,6 @@ def year_word(n):
 
 
 def anniversary_message(years):
-
     return (
         f"🍞 **Хліб Community**\n\n"
         f"🎉 Нашому серверу вже **{years} {year_word(years)}**!\n\n"
@@ -434,36 +421,30 @@ class RestrictedTree(app_commands.CommandTree):
     async def interaction_check(self, interaction):
 
         if interaction.guild_id != GUILD_ID:
-
             await interaction.response.send_message(
                 "⛔ Цей бот працює тільки на сервері Хліб Community.",
                 ephemeral=True
             )
-
             return False
 
         if not isinstance(interaction.user, discord.Member):
-
             await interaction.response.send_message(
                 "❌ Не вдалося перевірити твої ролі.",
                 ephemeral=True
             )
-
             return False
 
         if not has_required_role(interaction.user):
-
             await interaction.response.send_message(
                 "🔒 У тебе немає потрібної ролі для використання команд.",
                 ephemeral=True
             )
-
             return False
 
         return True
-    
+
     async def on_error(self, interaction, error):
-        
+
         if isinstance(error, app_commands.CommandOnCooldown):
             msg = f"⏳ Спробуй ще раз через {error.retry_after:.0f} с."
         elif isinstance(error, app_commands.MissingPermissions):
@@ -523,7 +504,6 @@ class HlibBot(commands.Bot):
         for guild in list(self.guilds):
 
             if guild.id != GUILD_ID:
-
                 log.warning(
                     "Leaving unauthorized guild: %s",
                     guild.id
@@ -531,7 +511,6 @@ class HlibBot(commands.Bot):
 
                 try:
                     await guild.leave()
-
                 except Exception:
                     log.exception(
                         "Could not leave guild %s",
@@ -541,15 +520,13 @@ class HlibBot(commands.Bot):
     async def on_guild_join(self, guild):
 
         if guild.id != GUILD_ID:
-
             log.warning(
                 "Joined unauthorized guild %s. Leaving.",
                 guild.id
             )
-            
+
             try:
                 await guild.leave()
-                
             except Exception:
                 log.exception(
                     "Could not leave guild %s",
@@ -561,22 +538,17 @@ class HlibBot(commands.Bot):
     # ==================================================
 
     @tasks.loop(
-        seconds=int(CONFIG.get(
-            "anniversary_check_seconds",
-            3600
-        ))
+        seconds=int(CONFIG.get("anniversary_check_seconds", 3600))
     )
     async def anniversary_loop(self):
 
         try:
             await self.update_anniversary()
-
         except Exception:
             log.exception("Anniversary update failed")
 
     @anniversary_loop.before_loop
     async def before_anniversary_loop(self):
-
         await self.wait_until_ready()
 
     # ==================================================
@@ -588,13 +560,11 @@ class HlibBot(commands.Bot):
 
         try:
             await update_auto_icon()
-
         except Exception:
             log.exception("Auto icon update failed")
 
     @icon_loop.before_loop
     async def before_icon_loop(self):
-
         await self.wait_until_ready()
 
     # ==================================================
@@ -604,7 +574,6 @@ class HlibBot(commands.Bot):
     async def update_anniversary(self):
 
         today = datetime.now(TZ).date()
-
         years = years_old(today)
 
         if years < 1:
@@ -634,22 +603,18 @@ class HlibBot(commands.Bot):
             )
 
         content = anniversary_message(years)
-
         msg = None
 
         if state.get("anniversary_message_id"):
-
             try:
                 msg = await channel.fetch_message(
                     int(state["anniversary_message_id"])
                 )
-
             except discord.NotFound:
                 msg = None
 
         if msg:
             await msg.edit(content=content)
-
         else:
             msg = await channel.send(content)
 
@@ -677,7 +642,6 @@ bot = HlibBot()
 async def status(interaction: discord.Interaction):
 
     now = datetime.now(TZ)
-
     state = await read_state()
 
     mode = state.get("timezone_mode", "on")
@@ -717,14 +681,12 @@ async def status(interaction: discord.Interaction):
 async def birthday(interaction: discord.Interaction):
 
     today = datetime.now(TZ).date()
-
     holiday = holiday_for(today)
 
     message = f"📅 Сьогодні: **{today:%d.%m.%Y}**\n"
 
     if holiday:
         message += f"🎉 {holiday}"
-
     else:
         message += "Сьогодні немає свята з календаря бота."
 
@@ -745,7 +707,6 @@ async def birthday(interaction: discord.Interaction):
 async def anniversary(interaction: discord.Interaction):
 
     today = datetime.now(TZ).date()
-
     years = years_old(today)
 
     if years < 1:
@@ -756,6 +717,52 @@ async def anniversary(interaction: discord.Interaction):
 
     await interaction.response.send_message(
         anniversary_message(years),
+        ephemeral=True
+    )
+
+
+# ==================================================
+# ICON TEST COMMAND
+# ==================================================
+
+@bot.tree.command(
+    name="icon-test",
+    description="Перевірити, яких іконок не вистачає"
+)
+@app_commands.default_permissions(manage_guild=True)
+@app_commands.checks.cooldown(1, 30.0, key=None)
+@app_commands.checks.has_permissions(manage_guild=True)
+async def icon_test(interaction: discord.Interaction):
+
+    missing = find_missing_icons()
+
+    if not missing:
+        embed = discord.Embed(
+            title="✅ Перевірка іконок завершена",
+            description=(
+                "Усі **48 іконок** знайдено!\n"
+                "Відсутніх файлів немає."
+            ),
+            color=discord.Color.green()
+        )
+    else:
+        missing_text = "\n".join(
+            f"`{filename}`"
+            for filename in missing
+        )
+
+        embed = discord.Embed(
+            title="❌ Не вистачає іконок",
+            description=missing_text,
+            color=discord.Color.red()
+        )
+
+        embed.set_footer(
+            text=f"Відсутніх файлів: {len(missing)} з 48"
+        )
+
+    await interaction.response.send_message(
+        embed=embed,
         ephemeral=True
     )
 
@@ -772,7 +779,7 @@ async def anniversary(interaction: discord.Interaction):
 @app_commands.checks.cooldown(1, 30.0, key=None)
 @app_commands.checks.has_permissions(manage_guild=True)
 async def time_zone_on(interaction: discord.Interaction):
-    
+
     await update_state(timezone_mode="on")
 
     now = datetime.now(TZ)
@@ -809,7 +816,11 @@ async def time_zone_off(interaction: discord.Interaction):
 
     state = await read_state()
     times = state.get("custom_times") or DEFAULT_CUSTOM_TIMES.copy()
-    await update_state(timezone_mode="off", custom_times=times)
+
+    await update_state(
+        timezone_mode="off",
+        custom_times=times
+    )
 
     await interaction.response.send_message(
         "🔧 **Автоматичний розклад вимкнено.**\n\n"
@@ -861,7 +872,6 @@ async def time_zone_set(
     parsed = {}
 
     try:
-
         for period, value in values.items():
 
             if not re.fullmatch(r"\d{2}:\d{2}", value, re.ASCII):
@@ -875,7 +885,6 @@ async def time_zone_set(
             parsed[period] = hour * 60 + minute
 
     except (ValueError, TypeError):
-
         return await interaction.response.send_message(
             "❌ Неправильний формат часу.\n"
             "Використовуй формат `HH:MM`, наприклад `08:30`.",
@@ -883,13 +892,15 @@ async def time_zone_set(
         )
 
     if len(set(parsed.values())) != 4:
-
         return await interaction.response.send_message(
             "❌ Час кожної частини доби має бути різним.",
             ephemeral=True
         )
 
-    await update_state(timezone_mode="off", custom_times=values)
+    await update_state(
+        timezone_mode="off",
+        custom_times=values
+    )
 
     await interaction.response.send_message(
         "✅ **Власний розклад збережено!**\n\n"
@@ -923,6 +934,7 @@ async def help_command(interaction: discord.Interaction):
         "`/birthday` — свята сьогодні\n"
         "`/anniversary` — вік сервера\n\n"
         "**Керування іконками:**\n"
+        "`/icon-test` — перевірити відсутні іконки\n"
         "`/time-zone-on` — автоматичний розклад за часовим поясом\n"
         "`/time-zone-off` — власний розклад\n"
         "`/time-zone-set` — налаштувати години\n\n"
