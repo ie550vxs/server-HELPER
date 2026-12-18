@@ -1,6 +1,12 @@
+__pycache__/
+
 *.env
 *.env.*
-!.env.example
-__pycache__/
 *.pyc
-logs/*.log
+*.log
+*.tmp
+
+state.json
+state.json.corrupt
+
+!.env.example

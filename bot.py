@@ -3,10 +3,12 @@ import json
 import logging
 import os
 import re
+import time
 
 from pathlib import Path
 from datetime import datetime, date, timedelta
 from zoneinfo import ZoneInfo
+from logging.handlers import RotatingFileHandler
 
 import discord
 from discord.ext import commands, tasks
@@ -20,7 +22,7 @@ from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parent
 
-(ROOT / "logs").mkdir(parents=True, exist_ok=True)
+(ROOT / "logs", override=True).mkdir(parents=True, exist_ok=True)
 
 load_dotenv(ROOT / ".env", override=True)
 
@@ -30,14 +32,14 @@ CONFIG = json.loads(
     (ROOT / "config.json").read_text(encoding="utf-8")
 )
 
-GUILD_ID = 1536686529488093218
+GUILD_ID = int(CONFIG["guild_id"])
 ROLE_ID = 1536689592776917073
 
 CHANNEL_ID = int(CONFIG["anniversary_channel_id"])
 
 TZ = ZoneInfo("Europe/Kyiv")
 
-SERVER_CREATED = date(2023, 6, 29)
+SERVER_CREATED = date.fromisoformat(CONFIG["server_created"])
 
 STATE_PATH = ROOT / "state.json"
 STATE_LOCK = asyncio.Lock()
@@ -61,8 +63,10 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     handlers=[
         logging.StreamHandler(),
-        logging.FileHandler(
+        RotatingFileHandler(
             ROOT / "logs" / "bot.log",
+            maxBytes=1_000_000,
+            backupCount=3,
             encoding="utf-8"
         )
     ]
@@ -75,35 +79,34 @@ log = logging.getLogger("HlibCommunityAutoIcon")
 # STATE SYSTEM
 # ==================================================
 
+def _load_state():
+    try:
+        return json.loads(STATE_PATH.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except json.JSONDecodeError:
+        log.error("state.json is corrupt, backing it up")
+        STATE_PATH.replace(STATE_PATH.with_suffix(".corrupt"))
+        return {}
+
+
 async def read_state():
-
     async with STATE_LOCK:
-
-        try:
-            return json.loads(
-                STATE_PATH.read_text(encoding="utf-8")
-            )
-
-        except (FileNotFoundError, json.JSONDecodeError):
-            return {}
+        return _load_state()
 
 
-async def write_state(data):
-
+async def update_state(**changes):
+    """Atomic read-modify-write."""
     async with STATE_LOCK:
-
+        state = _load_state()
+        state.update(changes)
         tmp = STATE_PATH.with_suffix(".tmp")
-
         tmp.write_text(
-            json.dumps(
-                data,
-                ensure_ascii=False,
-                indent=2
-            ),
+            json.dumps(state, ensure_ascii=False, indent=2),
             encoding="utf-8"
         )
-
         tmp.replace(STATE_PATH)
+        return state
 
 
 # ==================================================
@@ -227,7 +230,7 @@ async def change_server_icon(period):
             log.exception("Could not find guild")
             return False
 
-    now = datetime.now(TZ)
+    now = now or datetime.now(TZ)
 
     icon_path = get_icon_path(now, period)
 
@@ -246,14 +249,10 @@ async def change_server_icon(period):
 
         await guild.edit(icon=icon_data)
 
-        state = await read_state()
-
-        state["current_icon_period"] = period
-        state["current_icon_key"] = (
-            f"{now.year}-{now.month:02d}-{period}"
+        await update_state(
+            current_icon_period=period,
+            current_icon_key=f"{now.year}-{now.month:02d}-{period}"
         )
-
-        await write_state(state)
 
         log.info(
             "Server icon changed: %s",
@@ -281,38 +280,35 @@ async def change_server_icon(period):
 # AUTOMATIC ICON UPDATE
 # ==================================================
 
-async def update_auto_icon():
+ICON_LOCK = asyncio.Lock()
+_icon_retry_at = 0.0
 
-    state = await read_state()
 
-    mode = state.get("timezone_mode", "on")
+async def update_auto_icon(force=False):
+    global _icon_retry_at
 
-    now = datetime.now(TZ)
+    async with ICON_LOCK:
+        state = await read_state()
+        now = datetime.now(TZ)
 
-    if mode == "on":
+        if state.get("timezone_mode", "on") == "on":
+            period = get_icon_period(now)
+        else:
+            period = get_period_from_schedule(
+                now,
+                state.get("custom_times", DEFAULT_CUSTOM_TIMES)
+            )
 
-        period = get_icon_period(now)
+        current_key = f"{now.year}-{now.month:02d}-{period}"
 
-    else:
+        if state.get("current_icon_key") == current_key:
+            return
 
-        custom_times = state.get(
-            "custom_times",
-            DEFAULT_CUSTOM_TIMES
-        )
+        if not force and time.monotonic() < _icon_retry_at:
+            return
 
-        period = get_period_from_schedule(
-            now,
-            custom_times
-        )
-
-    current_key = (
-        f"{now.year}-{now.month:02d}-{period}"
-    )
-
-    if state.get("current_icon_key") == current_key:
-        return
-
-    await change_server_icon(period)
+        if not await change_server_icon(period, now):
+            _icon_retry_at = time.monotonic() + 600 # Retry in 10 min.
 
 
 # ==================================================
@@ -435,6 +431,19 @@ class RestrictedTree(app_commands.CommandTree):
             return False
 
         return True
+    
+    async def on_error(self, interaction, error):
+
+        if isinstance(error, app_commands.CommandOnCooldown):
+            msg = f"⏳ Спробуй ще раз через {error.retry_after:.0f} с."
+        else:
+            log.error("Command error", exc_info=error)
+            msg = "❌ Сталася помилка."
+
+        if interaction.response.is_done():
+            await interaction.followup.send(msg, ephemeral=True)
+        else:
+            await interaction.response.send_message(msg, ephemeral=True)
 
 
 # ==================================================
@@ -505,8 +514,15 @@ class HlibBot(commands.Bot):
                 "Joined unauthorized guild %s. Leaving.",
                 guild.id
             )
-
-            await guild.leave()
+            
+            try:
+                await guild.leave()
+                
+            except Exception:
+                log.exception(
+                    "Could not leave guild %s",
+                    guild.id
+                )
 
     # ==================================================
     # ANNIVERSARY LOOP
@@ -605,12 +621,10 @@ class HlibBot(commands.Bot):
         else:
             msg = await channel.send(content)
 
-        state.update(
+        await update_state(
             anniversary_years=years,
             anniversary_message_id=msg.id
         )
-
-        await write_state(state)
 
 
 # ==================================================
@@ -723,13 +737,15 @@ async def anniversary(interaction: discord.Interaction):
     name="time-zone-on",
     description="Увімкнути автоматичний час Києва"
 )
+@app_commands.default_permissions(manage_guild=True)
+@app_commands.checks.cooldown(1, 30.0, key=None)
 async def time_zone_on(interaction: discord.Interaction):
 
     state = await read_state()
 
     state["timezone_mode"] = "on"
 
-    await write_state(state)
+    await update_state(timezone_mode="on")
 
     now = datetime.now(TZ)
 
@@ -747,7 +763,7 @@ async def time_zone_on(interaction: discord.Interaction):
         ephemeral=True
     )
 
-    await update_auto_icon()
+    await update_auto_icon(force=True)
 
 
 # ==================================================
@@ -758,16 +774,13 @@ async def time_zone_on(interaction: discord.Interaction):
     name="time-zone-off",
     description="Перейти на власний розклад зміни іконок"
 )
+@app_commands.checks.cooldown(1, 30.0, key=None)
+@app_commands.default_permissions(manage_guild=True)
 async def time_zone_off(interaction: discord.Interaction):
 
     state = await read_state()
-
-    state["timezone_mode"] = "off"
-
-    if "custom_times" not in state:
-        state["custom_times"] = DEFAULT_CUSTOM_TIMES.copy()
-
-    await write_state(state)
+    times = state.get("custom_times") or DEFAULT_CUSTOM_TIMES.copy()
+    await update_state(timezone_mode="off", custom_times=times)
 
     times = state["custom_times"]
 
@@ -783,7 +796,7 @@ async def time_zone_off(interaction: discord.Interaction):
         ephemeral=True
     )
 
-    await update_auto_icon()
+    await update_auto_icon(force=True)
 
 
 # ==================================================
@@ -800,6 +813,8 @@ async def time_zone_off(interaction: discord.Interaction):
     evening="Час вечора, наприклад 17:00",
     night="Час ночі, наприклад 22:00"
 )
+@app_commands.default_permissions(manage_guild=True)
+@app_commands.checks.cooldown(1, 30.0, key=None)
 async def time_zone_set(
     interaction: discord.Interaction,
     morning: str,
@@ -821,7 +836,7 @@ async def time_zone_set(
 
         for period, value in values.items():
 
-            if not re.fullmatch(r"\d{2}:\d{2}", value):
+            if not re.fullmatch(r"\d{2}:\d{2}", value, re.ASCII):
                 raise ValueError
 
             hour, minute = map(int, value.split(":"))
@@ -846,12 +861,7 @@ async def time_zone_set(
             ephemeral=True
         )
 
-    state = await read_state()
-
-    state["timezone_mode"] = "off"
-    state["custom_times"] = values
-
-    await write_state(state)
+    await update_state(timezone_mode="off", custom_times=values)
 
     await interaction.response.send_message(
         "✅ **Власний розклад збережено!**\n\n"
@@ -865,7 +875,7 @@ async def time_zone_set(
         ephemeral=True
     )
 
-    await update_auto_icon()
+    await update_auto_icon(force=True)
 
 
 # ==================================================
@@ -905,4 +915,4 @@ if __name__ == "__main__":
             "Додай DISCORD_BOT_TOKEN у файл .env"
         )
 
-    bot.run(TOKEN)
+    bot.run(TOKEN, log_handler=None)
