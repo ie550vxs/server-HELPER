@@ -33,7 +33,7 @@ CONFIG = json.loads(
 )
 
 GUILD_ID = int(CONFIG["guild_id"])
-ROLE_ID = 1536689592776917073
+ROLE_ID = int(CONFIG["role_id"])
 
 CHANNEL_ID = int(CONFIG["anniversary_channel_id"])
 
