@@ -52,10 +52,10 @@ except Exception:
 SERVER_CREATED = date.fromisoformat(CONFIG["server_created"])
 
 try:
-    _bm, _bd = map(int, CONFIG["user_birthday"].split("-"))
+    _bm, _bd = map(int, CONFIG["user_birthday"].split("-")[-2:])
     date(2000, _bm, _bd)
     CREATOR_BIRTHDAY = (_bm, _bd)
-except (KeyError, ValueError):
+except (KeyError, ValueError, AttributeError, TypeError):
     CREATOR_BIRTHDAY = None
 
 STATE_PATH = ROOT / "state.json"
@@ -119,7 +119,7 @@ async def update_state(**changes):
         state.update(changes)
         tmp = STATE_PATH.with_suffix(".tmp")
         tmp.write_text(
-            json.dumps(state, ensure_ascii=False, indent=2),
+            json.dumps(state, ensure_ascii=False, indent="\t"),
             encoding="utf-8"
         )
         tmp.replace(STATE_PATH)
@@ -672,20 +672,8 @@ class HlibBot(commands.Bot):
             )
 
         content = anniversary_message(years)
-        msg = None
 
-        if state.get("anniversary_message_id"):
-            try:
-                msg = await channel.fetch_message(
-                    int(state["anniversary_message_id"])
-                )
-            except discord.NotFound:
-                msg = None
-
-        if msg:
-            await msg.edit(content=content)
-        else:
-            msg = await channel.send(content)
+        msg = await channel.send(content)
 
         await update_state(
             anniversary_years=years,
@@ -739,11 +727,13 @@ async def status(interaction: discord.Interaction):
     else:
         mode_text = "Ручний режим: зима"
 
-    active_schedule = (
-        state.get("summer_times", DEFAULT_SUMMER_TIMES)
-        if active_season == "summer"
-        else state.get("winter_times", DEFAULT_WINTER_TIMES)
-    )
+    if legacy_mode == "off":
+        active_schedule = state.get("custom_times", DEFAULT_CUSTOM_TIMES)
+    elif active_season == "summer":
+        active_schedule = state.get("summer_times", DEFAULT_SUMMER_TIMES)
+    else:
+        active_schedule = state.get("winter_times", DEFAULT_WINTER_TIMES)
+    
     season_label = "Літо ☀️" if active_season == "summer" else "Зима ❄️"
 
     await interaction.response.send_message(
@@ -822,12 +812,13 @@ async def anniversary(interaction: discord.Interaction):
 async def icon_test(interaction: discord.Interaction):
 
     missing = find_missing_icons()
-
+    total = len(MONTH_NAMES) * len(PERIODS)
+    
     if not missing:
         embed = discord.Embed(
             title="✅ Перевірка іконок завершена",
             description=(
-                "Усі **48 іконок** знайдено!\n"
+                f"Усі **{total} іконок** знайдено!\n"
                 "Відсутніх файлів немає."
             ),
             color=discord.Color.green()
@@ -845,7 +836,7 @@ async def icon_test(interaction: discord.Interaction):
         )
 
         embed.set_footer(
-            text=f"Відсутніх файлів: {len(missing)} з 48"
+            text=f"Відсутніх файлів: {len(missing)} з {total}"
         )
 
     await interaction.response.send_message(
