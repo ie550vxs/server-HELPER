@@ -1,0 +1,10 @@
+{
+	"guild_id": 0,
+	"role_id": 0,
+	"anniversary_channel_id": 0,
+	"server_created": "2023-06-29",
+	"user_birthday": "06-28",
+	"timezone": "Europe/Kyiv",
+	"icon_check_seconds": 60,
+	"anniversary_check_seconds": 3600
+}
