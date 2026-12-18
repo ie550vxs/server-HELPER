@@ -1,14 +1,14 @@
 {
-  "anniversary_years": 3,
-  "anniversary_message_id": 1576528729876992082,
-  "timezone_mode": "off",
-  "current_icon_period": "night",
-  "current_icon_date": "2026-11-29",
-  "current_icon_key": "2026-11-night",
-  "custom_times": {
-    "morning": "06:00",
-    "day": "12:00",
-    "evening": "14:30",
-    "night": "16:30"
-  }
+	"anniversary_years": 3,
+	"anniversary_message_id": 1576528729876992082,
+	"timezone_mode": "off",
+	"current_icon_period": "evening",
+	"current_icon_date": "2026-11-29",
+	"current_icon_key": "2026-12-evening",
+	"custom_times": {
+		"morning": "08:00",
+		"day": "12:00",
+		"evening": "15:00",
+		"night": "16:30"
+	}
 }

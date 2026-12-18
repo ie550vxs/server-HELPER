@@ -139,16 +139,16 @@ SUMMER_TIMES = {
 
 # Winter: UTC+2
 WINTER_TIMES = {
-    "morning": "07:00",
-    "day": "13:00",
-    "evening": "17:00",
-    "night": "21:00"
+    "morning": "08:00",
+    "day": "12:00",
+    "evening": "16:30",
+    "night": "20:00"
 }
 
 # Default custom schedule
 DEFAULT_CUSTOM_TIMES = {
     "morning": "08:00",
-    "day": "13:00",
+    "day": "12:00",
     "evening": "17:00",
     "night": "22:00"
 }
