@@ -119,7 +119,7 @@ async def update_state(**changes):
         state.update(changes)
         tmp = STATE_PATH.with_suffix(".tmp")
         tmp.write_text(
-            json.dumps(state, ensure_ascii=False, indent="\t"),
+            json.dumps(state, ensure_ascii=False, indent="\t") + "\n",
             encoding="utf-8"
         )
         tmp.replace(STATE_PATH)
@@ -698,8 +698,7 @@ async def initialize_persistent_state():
         "winter_times": DEFAULT_WINTER_TIMES
     }
     missing = {key: value for key, value in defaults.items() if key not in state}
-    if missing:
-        await update_state(**missing)
+    await update_state(**missing)
 
 
 # ==================================================
