@@ -22,9 +22,9 @@ from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parent
 
-(ROOT / "logs", override=True).mkdir(parents=True, exist_ok=True)
+(ROOT / "logs").mkdir(parents=True, exist_ok=True)
 
-load_dotenv(ROOT / ".env", override=True)
+load_dotenv(ROOT / ".env")
 
 TOKEN = os.getenv("DISCORD_BOT_TOKEN")
 
@@ -217,8 +217,8 @@ def get_icon_path(now, period):
 # CHANGE SERVER ICON
 # ==================================================
 
-async def change_server_icon(period):
-
+async def change_server_icon(period, now=None):
+    
     guild = bot.get_guild(GUILD_ID)
 
     if guild is None:
@@ -781,8 +781,6 @@ async def time_zone_off(interaction: discord.Interaction):
     state = await read_state()
     times = state.get("custom_times") or DEFAULT_CUSTOM_TIMES.copy()
     await update_state(timezone_mode="off", custom_times=times)
-
-    times = state["custom_times"]
 
     await interaction.response.send_message(
         "🔧 **Київський автоматичний розклад вимкнено.**\n\n"
