@@ -1,5 +1,5 @@
-### змііни це імя файлу на config.json
 {
+	"server_name": "Назва сервера",
 	"guild_id": 0,
 	"role_id": 0,
 	"anniversary_channel_id": 0,

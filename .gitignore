@@ -1,3 +1,4 @@
+# Directories.
 icons/
 logs/
 __pycache__/
@@ -6,11 +7,9 @@ venv/
 .idea/
 .vscode/
 
-.env
+# Files.
 *.env
 *.env.*
-!.env.example
-
 *.pyc
 *.log
 *.tmp
@@ -19,3 +18,5 @@ venv/
 config.json
 state.json
 state.corrupt
+
+!.env.example
