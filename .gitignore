@@ -6,14 +6,16 @@ venv/
 .idea/
 .vscode/
 
+.env
 *.env
 *.env.*
+!.env.example
+
 *.pyc
 *.log
 *.tmp
+*.bak
 
 config.json
 state.json
 state.corrupt
-
-!.env.example
