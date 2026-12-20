@@ -4,7 +4,7 @@ All notable changes to **Hlib Community AutoIcon** are listed here, newest first
 
 Each version's date is the date of its last commit.
 
-## [2.0.0] - 2026-12-20
+## [2.0] - 2026-12-20
 
 ### Added
 - Separate summer and winter icon schedules, stored in `state.json`, with `/season`, `/season-set`, `/schedule-summer`, and `/schedule-winter`.
@@ -41,7 +41,7 @@ Each version's date is the date of its last commit.
 - Expired temporary icon override now reverts to the scheduled icon.
 - Bugs with timezone and summer/winter handling.
 
-## [1.0.0] - 2026-11-29
+## [1.0] - 2026-11-29
 
 ### Added
 - Initial release of the Discord bot that changes the server icon by month and time of day.
