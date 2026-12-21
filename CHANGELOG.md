@@ -7,7 +7,7 @@ Each version's date is the date of its last commit.
 ## [Unreleased]
 
 ### Added
-- `CHANGELOG.md`, `CONTRIBUTORS.md`.
+- `CHANGELOG.md`, `CONTRIBUTORS.md`, `CODE_OF_CONDUCT.md`, `.gitattributes`, `CONTRIBUTING.md`, `LICENSE.md`.
 
 ### Fixed
 - Bugs.
