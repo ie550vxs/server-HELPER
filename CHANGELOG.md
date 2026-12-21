@@ -4,6 +4,11 @@ All notable changes to **Hlib Community AutoIcon** are listed here, newest first
 
 Each version's date is the date of its last commit.
 
+## [Unreleased]
+
+### Fixed
+- Bugs.
+
 ## [2.0] - 2026-12-20
 
 ### Added

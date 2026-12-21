@@ -6,7 +6,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from core.config import TZ, VERSION
+from core.config import SERVER_NAME, TZ, VERSION
 from core.events import anniversary_message, holiday_for, years_old
 from core.icon_schedule import (
     DEFAULT_CUSTOM_TIMES,
@@ -89,7 +89,7 @@ class InfoCog(commands.Cog):
 
         await interaction.response.send_message(
             f"🟢 HlibCommunity AutoIcon {VERSION}\n\n"
-            f"🍞 Сервер: Хліб Community\n"
+            f"🍞 Сервер: {SERVER_NAME}\n"
             f"🕒 {TZ.key}: {now:%d.%m.%Y %H:%M:%S}\n"
             f"🌍 Режим: {mode_text}\n"
             f"🌦️ Активний сезон: {season_label}\n"

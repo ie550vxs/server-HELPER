@@ -1,7 +1,7 @@
 """Клас бота, перевірка доступу та фонові цикли."""
 
 import asyncio
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import discord
 from discord import app_commands
@@ -42,7 +42,7 @@ class RestrictedTree(app_commands.CommandTree):
     async def interaction_check(self, interaction):
         if interaction.guild_id != GUILD_ID:
             await interaction.response.send_message(
-                "⛔ Цей бот працює тільки на сервері Хліб Community.",
+                f"⛔ Цей бот працює тільки на сервері {SERVER_NAME}.",
                 ephemeral=True
             )
             return False
@@ -215,11 +215,12 @@ class HlibBot(commands.Bot):
         if state.get("anniversary_years") == years:
             return
 
-        # Перший запуск бота: не постимо "вже N років" посеред року,
-        # просто запам'ятовуємо поточне значення.
-        is_anniversary_day = (
-            (today.month, today.day) == (SERVER_CREATED.month, SERVER_CREATED.day)
-        )
+        # Постимо лише в сам день річниці (день, коли вік змінився).
+        # В інші дні просто синхронізуємо збережений вік без повідомлення.
+        is_anniversary_day = years != years_old(today - timedelta(days=1))
+        if not is_anniversary_day:
+            await update_state(anniversary_years=years)
+            return
         if "anniversary_years" not in state and not is_anniversary_day:
             await update_state(anniversary_years=years)
             return

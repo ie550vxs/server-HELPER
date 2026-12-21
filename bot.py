@@ -3,7 +3,6 @@
 from core.client import HlibBot
 from core.config import TOKEN, VERSION, log
 
-VERSION = "2.0"
 bot = HlibBot()
 
 if __name__ == "__main__":

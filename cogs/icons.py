@@ -1,5 +1,6 @@
 """Команди іконок: /icon-test /icon-preview /icon-refresh /icon-override"""
 
+import time
 from datetime import datetime, timedelta
 
 import discord
@@ -20,6 +21,16 @@ from core.state import read_state, update_state
 class IconsCog(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
+        self._cd_until = {"refresh": 0.0, "override": 0.0}
+
+    async def _on_cooldown(self, interaction, name) -> bool:
+        left = self._cd_until[name] - time.monotonic()
+        if left > 0:
+            await interaction.response.send_message(
+                f"⏳ Спробуй ще раз через {left:.0f} с.", ephemeral=True
+            )
+            return True
+        return False
 
     @app_commands.command(
         name="icon-test",
@@ -106,9 +117,11 @@ class IconsCog(commands.Cog):
         description="Примусово оновити іконку сервера за поточним розкладом"
     )
     @app_commands.default_permissions(manage_guild=True)
-    @app_commands.checks.cooldown(1, 600.0, key=None)
     @app_commands.checks.has_permissions(manage_guild=True)
     async def icon_refresh(self, interaction: discord.Interaction):
+        if await self._on_cooldown(interaction, "refresh"):
+            return
+        
         await interaction.response.defer(ephemeral=True)
 
         now = datetime.now(TZ)
@@ -130,6 +143,7 @@ class IconsCog(commands.Cog):
         )
 
         if success:
+            self._cd_until["refresh"] = time.monotonic() + 600
             await interaction.followup.send(
                 f"✅ Іконку сервера примусово оновлено!\n"
                 f"Файл: {icon_path.name} ({PERIODS[period]})\n"
@@ -152,7 +166,6 @@ class IconsCog(commands.Cog):
         reason="Назва події (необов'язково)"
     )
     @app_commands.default_permissions(manage_guild=True)
-    @app_commands.checks.cooldown(1, 600.0, key=None)
     @app_commands.checks.has_permissions(manage_guild=True)
     async def icon_override(
         self,
@@ -161,6 +174,8 @@ class IconsCog(commands.Cog):
         hours: app_commands.Range[float, 0.5, 168.0],
         reason: str | None = None
     ):
+        if await self._on_cooldown(interaction, "override"):
+            return
         allowed_types = ("image/png", "image/jpeg", "image/webp")
 
         if image.content_type and not any(image.content_type.startswith(t) for t in allowed_types):
@@ -201,6 +216,7 @@ class IconsCog(commands.Cog):
                 override_label=label,
                 current_icon_key="override"
             )
+            self._cd_until["override"] = time.monotonic() + 600
 
         log.info("Temporary icon override applied until %s (%s)", until.isoformat(), label)
 
