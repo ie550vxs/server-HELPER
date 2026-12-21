@@ -6,6 +6,9 @@ Each version's date is the date of its last commit.
 
 ## [Unreleased]
 
+### Added
+- `CHANGELOG.md`, `CONTRIBUTORS.md`.
+
 ### Fixed
 - Bugs.
 
