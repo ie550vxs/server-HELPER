@@ -6,7 +6,7 @@ from core.config import TOKEN, VERSION, log
 bot = HlibBot()
 
 if __name__ == "__main__":
-    log.info("[BOOT] Запуск HlibCommunity AutoIcon %s", VERSION)
+    log.info("[BOOT] Запуск HlibCommunity AutoIcon v%s", VERSION)
     
     if not TOKEN:
         raise SystemExit(

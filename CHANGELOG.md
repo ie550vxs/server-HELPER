@@ -8,6 +8,7 @@ Each version's date is the date of its last commit.
 
 ### Added
 - `CHANGELOG.md`, `CONTRIBUTORS.md`, `CODE_OF_CONDUCT.md`, `.gitattributes`, `CONTRIBUTING.md`, `LICENSE.md`.
+- `v` before version.
 
 ### Changed
 - Version from two numbers (`N.N`) to three numbers (`N.N.N`).

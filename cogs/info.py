@@ -17,7 +17,7 @@ from core.icon_schedule import (
 from core.state import read_state
 
 HELP_TEXT = (
-    f"🍞 HlibCommunity AutoIcon {VERSION}\n\n"
+    f"🍞 HlibCommunity AutoIcon v{VERSION}\n\n"
     "Основні команди:\n"
     "/status — стан бота\n"
     "/birthday — свята сьогодні\n"
@@ -88,7 +88,7 @@ class InfoCog(commands.Cog):
                 pass
 
         await interaction.response.send_message(
-            f"🟢 HlibCommunity AutoIcon {VERSION}\n\n"
+            f"🟢 HlibCommunity AutoIcon v{VERSION}\n\n"
             f"🍞 Сервер: {SERVER_NAME}\n"
             f"🕒 {TZ.key}: {now:%d.%m.%Y %H:%M:%S}\n"
             f"🌍 Режим: {mode_text}\n"
