@@ -12,6 +12,7 @@ Each version's date is the date of its last commit.
 
 ### Changed
 - Version from two numbers (`N.N`) to three numbers (`N.N.N`).
+- `[]` names in `.md` files.
 
 ### Fixed
 - Bugs.
