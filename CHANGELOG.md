@@ -15,6 +15,7 @@ Each version's date is the date of its last commit.
 - `v` before version.
 
 ### Changed
+- Now releases will be pushed as a tag, not GitHub release.
 - Version from two numbers (`N.N`) to three numbers (`N.N.N`).
 - `[]` names in `.md` files.
 
