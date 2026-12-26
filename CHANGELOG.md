@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 Each version's date is the date of its last commit.
 
-## [Unreleased]
+## [2.0.1] - 2026-12-26
 
 ### Added
 - `CHANGELOG.md`, `CONTRIBUTORS.md`, `CODE_OF_CONDUCT.md`, `.gitattributes`, `CONTRIBUTING.md`, `LICENSE.md`.
