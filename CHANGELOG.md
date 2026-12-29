@@ -10,15 +10,15 @@ Each version's date is the date of its last commit.
 
 ## [2.0.2] - 2026-12-29
 
+### Fixed
+- `NameError` when rejecting a command from another server.
+
 ### Security
 - `/icon-override` and `/icon-refresh` cooldowns now start before the request and also apply after failed icon changes.
 - `/icon-override` now checks the file signature and accepts only PNG, JPG, or WEBP.
 - The bot no longer pings `@everyone`, roles, or users in its messages.
 - User-provided event names are escaped in logs.
 - Required `python-dotenv` 1.2.2 or newer (CVE-2026-28684).
-
-### Fixed
-- `NameError` when rejecting a command from another server.
 
 ## [2.0.1] - 2026-12-26
 
