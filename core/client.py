@@ -15,6 +15,7 @@ from core.config import (
     HOLIDAY_POST_HOUR,
     ICON_CHECK_SECONDS,
     SERVER_CREATED,
+    SERVER_NAME,
     TZ,
     log,
 )
@@ -93,7 +94,8 @@ class HlibBot(commands.Bot):
         super().__init__(
             command_prefix="!",
             intents=intents,
-            tree_cls=RestrictedTree
+            tree_cls=RestrictedTree,
+            allowed_mentions=discord.AllowedMentions.none()
         )
 
     async def setup_hook(self):

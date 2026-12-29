@@ -14,6 +14,7 @@ venv/
 *.log
 *.tmp
 *.bak
+*.lnk
 
 config.json
 state.json

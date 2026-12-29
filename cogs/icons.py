@@ -17,6 +17,12 @@ from core.icon_schedule import (
 )
 from core.state import read_state, update_state
 
+def is_static_image(data: bytes) -> bool:
+    """Перевіряє сигнатуру файлу: PNG, JPG або WEBP."""
+    return (
+        data.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff"))
+        or (data[:4] == b"RIFF" and data[8:12] == b"WEBP")
+    )
 
 class IconsCog(commands.Cog):
     def __init__(self, bot):
@@ -122,6 +128,8 @@ class IconsCog(commands.Cog):
         if await self._on_cooldown(interaction, "refresh"):
             return
         
+        # Займаємо кулдаун до першого await, щоб паралельні виклики не пройшли.
+        self._cd_until["refresh"] = time.monotonic() + 600
         await interaction.response.defer(ephemeral=True)
 
         now = datetime.now(TZ)
@@ -130,6 +138,7 @@ class IconsCog(commands.Cog):
         icon_path = get_icon_path(now, period)
 
         if not icon_path.is_file():
+            self._cd_until["refresh"] = 0.0
             return await interaction.followup.send(
                 f"❌ Не вдалося оновити: файл {icon_path.name} відсутній у папці icons/.",
                 ephemeral=True
@@ -143,7 +152,6 @@ class IconsCog(commands.Cog):
         )
 
         if success:
-            self._cd_until["refresh"] = time.monotonic() + 600
             await interaction.followup.send(
                 f"✅ Іконку сервера примусово оновлено!\n"
                 f"Файл: {icon_path.name} ({PERIODS[period]})\n"
@@ -151,6 +159,7 @@ class IconsCog(commands.Cog):
                 ephemeral=True
             )
         else:
+            self._cd_until["refresh"] = time.monotonic() + 60
             await interaction.followup.send(
                 "⚠️ Не вдалося змінити іконку. Можливо, Discord тимчасово обмежив зміну аватара сервера (рейт-ліміт) або бракує прав Manage Server.",
                 ephemeral=True
@@ -200,6 +209,12 @@ class IconsCog(commands.Cog):
                 ephemeral=True
             )
 
+        if not is_static_image(icon_data):
+            return await interaction.followup.send(
+                "❌ Підтримуються лише зображення формату PNG, JPG або WEBP.",
+                ephemeral=True
+            )
+
         async with ICON_LOCK:
             if not await apply_guild_icon_bytes(self.bot, icon_data):
                 return await interaction.followup.send(
@@ -218,7 +233,7 @@ class IconsCog(commands.Cog):
             )
             self._cd_until["override"] = time.monotonic() + 600
 
-        log.info("Temporary icon override applied until %s (%s)", until.isoformat(), label)
+        log.info("Temporary icon override applied until %s (%r)", until.isoformat(), label)
 
         await interaction.followup.send(
             f"🎭 Тимчасову іконку встановлено!\n\n"

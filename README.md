@@ -79,7 +79,6 @@ Discord-бот автоматично змінює іконку сервера �
 
 - [Як зробити внесок](CONTRIBUTING.md)
 - [Кодекс поведінки](CODE_OF_CONDUCT.md)
-- [Політика безпеки](SECURITY.md)
 - [Список змін](CHANGELOG.md)
 - [Учасники проєкту](CONTRIBUTORS.md)
 
